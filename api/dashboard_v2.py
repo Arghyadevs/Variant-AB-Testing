@@ -65,7 +65,15 @@ HTML = r'''<!doctype html>
 <article class="panel padded"><h2>Workspaces</h2><p>Create a separate workspace or join a team with an invitation.</p><form id="workspace-form"><label for="new-workspace-name">New workspace name</label><input id="new-workspace-name" maxlength="80" required placeholder="Product analytics"><button class="btn primary">Create workspace</button></form><form id="join-form"><label for="join-code">Invitation code</label><input id="join-code" autocomplete="off" required maxlength="150"><button class="btn secondary">Join workspace</button></form></article></div>
 <article class="panel padded"><h2>Platform administration</h2><div id="platform-locked"><p>Reserved for the deployment owner. Set a private <code>VARIANT_ADMIN_SETUP_TOKEN</code> in Vercel and redeploy before claiming the one-time platform role.</p><form id="admin-claim-form" class="compact-form"><div><label for="admin-code">Private setup code</label><input id="admin-code" type="password" autocomplete="off" required minlength="32" maxlength="150"></div><button class="btn secondary">Claim administrator</button></form></div><div id="platform-summary" class="hidden"></div></article>
 </section>
-<footer>Variant · Experimentation Platform <span>Fixed-horizon analysis · Version 2.0</span></footer>
+<footer class="app-footer" aria-label="Variant footer">
+<div class="footer-main">
+<div class="footer-identity"><a href="/" class="footer-brand"><img src="/variant-logo.png" alt="" width="30" height="30"><span>variant<span class="branddot">.</span></span></a><p>Open-source A/B experimentation.</p></div>
+<div class="footer-links"><strong>Developers</strong><a href="/docs" target="_blank" rel="noopener">API documentation ↗</a><a href="/variant-sdk.mjs" download>Download SDK ↓</a></div>
+<div class="footer-links"><strong>Project</strong><a href="https://github.com/Arghyadevs/Variant-AB-Testing" target="_blank" rel="noopener">GitHub repository ↗</a><a href="https://github.com/Arghyadevs/Variant-AB-Testing/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy ↗</a></div>
+<div class="footer-status"><strong>Storage status</strong><span class="footer-health"><span id="footer-health-dot" class="health-dot" aria-hidden="true"></span><span id="footer-health-title">Checking storage</span></span><small>Variant 2.0</small></div>
+</div>
+<div class="footer-bottom"><span>© 2026 <a href="https://github.com/Arghyadevs" target="_blank" rel="noopener">Arghyadip Pakhira</a></span><a href="https://github.com/Arghyadevs/Variant-AB-Testing/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a><span>Fixed-horizon analysis</span></div>
+</footer>
 </main></div></div>
 <dialog id="connect-dialog" class="auth-dialog"><div class="auth-brand"><img class="brandmark" src="/variant-logo.png" alt="" width="48" height="48"><span>variant<span class="branddot">.</span></span></div><form id="connect-form"><div class="dialog-head"><div><h2 id="auth-title">Welcome back</h2><p id="auth-subtitle">Sign in to your private experimentation workspace.</p></div><button type="button" class="close" data-close="connect-dialog" aria-label="Close">×</button></div><div class="auth-tabs"><button type="button" id="auth-login" class="active">Sign in</button><button type="button" id="auth-signup">Create account</button></div><div id="auth-name-wrap" class="hidden"><label for="auth-name">Your name</label><input id="auth-name" autocomplete="name" maxlength="80"></div><label for="auth-email">Email address</label><input type="email" id="auth-email" autocomplete="email" maxlength="254" required placeholder="you@example.com"><label for="auth-password">Password</label><input type="password" id="auth-password" autocomplete="current-password" maxlength="256" required><p class="fine" id="auth-note">Your workspace is isolated from other users. Use a unique password.</p><button class="btn primary auth-submit" id="auth-submit">Sign in</button><div id="connect-error" role="alert" class="error"></div></form></dialog>
 <dialog id="create-dialog"><form id="create-form"><div class="dialog-head"><div><h2>New experiment</h2><p>Start with a draft. Launch when your setup is ready.</p></div><button type="button" class="close" data-close="create-dialog" aria-label="Close">×</button></div><label for="exp-name">Experiment name</label><input id="exp-name" maxlength="250" required placeholder="Checkout button redesign"><label for="exp-id">Experiment ID</label><input id="exp-id" maxlength="96" pattern="[A-Za-z0-9_\-]+" required placeholder="checkout-v2"><label for="exp-desc">Hypothesis / description</label><textarea id="exp-desc" maxlength="2000" placeholder="What do you expect to improve?"></textarea><div class="form-row"><div><label for="exp-control">Control (A)</label><input id="exp-control" maxlength="200" required value="control"></div><div><label for="exp-treatment">Treatment (B)</label><input id="exp-treatment" maxlength="200" required value="treatment"></div></div><div class="form-row"><div><label for="exp-metric">Primary event</label><input id="exp-metric" required maxlength="200" value="conversion"></div><div><label for="exp-allocation">Treatment traffic (%)</label><input id="exp-allocation" type="number" min="1" max="99" required value="50"></div></div><div class="dialog-actions"><button type="button" class="btn secondary" data-close="create-dialog">Cancel</button><button class="btn primary">Create draft</button></div><div id="create-error" role="alert" class="error"></div></form></dialog>
@@ -283,7 +291,28 @@ dialog::backdrop { background: #060711c9; backdrop-filter: blur(6px); }
 .auth-tabs button.active { background:#29243f; border-color:#493e67; color:#d8caff; }
 .auth-submit { width:100%; margin-top:12px; }
 .auth-dialog input { min-height:43px; }
-footer { display: flex; justify-content: space-between; gap: 10px; margin-top: 27px; padding: 15px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+/* Footer keeps documentation and operational state within reach on every view. */
+.app-footer { margin-top: 28px; color: var(--muted); font-size: 12px; border: 1px solid var(--border); border-radius: 15px; overflow: hidden; background: linear-gradient(120deg,#18172b,#111421 45%); }
+.footer-main { display: grid; grid-template-columns:minmax(0,1.25fr) repeat(3,minmax(0,1fr)); gap: 22px; padding: 24px; }
+.footer-brand { display: inline-flex; gap: 8px; align-items: center; font-size: 23px; font-weight: 760; letter-spacing: -1px; color: var(--text); }
+.footer-brand img { object-fit: contain; width:30px; height:30px; border-radius:7px; }
+.footer-identity p { font-size:12px; max-width: 220px; }
+.footer-links,.footer-status { display:flex; flex-direction:column; align-items:flex-start; gap:9px; min-width:0; }
+.footer-links strong,.footer-status strong { color:var(--text); font-size:12px; font-weight:680; }
+.footer-links a,.footer-bottom a { color:#bbc6dd; transition:color .18s; }
+.footer-links a:hover,.footer-bottom a:hover { color:var(--brand); text-decoration:underline; }
+.footer-health { display:flex; gap:9px; align-items:center; color:#d9e3f4; overflow-wrap:anywhere; }
+.footer-status small { font-size:11px; color: var(--muted); }
+.footer-bottom { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; border-top:1px solid var(--border); padding:13px 24px; color:var(--muted); font-size:11px; }
+@media(max-width:1100px) {
+  .footer-main { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:460px) {
+  .footer-main { padding:18px; gap:20px 12px; }
+  .footer-identity { grid-column:1/-1; }
+  .footer-status { grid-column:1/-1; border-top:1px solid var(--border); padding-top:15px; }
+  .footer-bottom { padding:14px 18px; gap:10px; }
+}
 .view>.panel { margin-bottom:16px; }
 .row-actions { display:flex; gap:6px; }
 .row-actions .btn { padding:6px 9px; min-height:32px; font-size:11px; }
@@ -369,7 +398,7 @@ pre { padding:17px; border-radius:10px; background:#0b101b; border:1px solid #29
   .view form.compact-form { display:grid; }
   .auth-dialog { padding:22px; }
   .form-row { gap:8px; }
-  footer { flex-direction:column; }
+
 }
 @media(max-width:350px) {
   .top-actions { gap:4px; }
@@ -539,7 +568,12 @@ $("csv-template").addEventListener("click",()=>download("variant-import-template
 $("csv-file").addEventListener("change",()=>{const f=$("csv-file").files[0];$("file-preview").textContent=f?f.name+" · "+num(f.size)+" bytes":"No file selected"});
 $("import-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{const id=dataExperiment(),credential=key,f=$("csv-file").files[0];if(!f||f.size>180000)throw Error("Choose a CSV file of at most 180 KB.");const csv=await f.text();if(key!==credential)return;const r=await api("/experiments/"+enc(id)+"/import",{method:"POST",body:{csv}});if(key!==credential)return;notice(num(r.rows)+" rows processed: "+num(r.assigned)+" new assignments, "+num(r.events)+" new events, "+num(r.duplicates)+" matching retries.");ev.target.reset();$("file-preview").textContent="No file selected";})});
 $("planner-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{const r=await api("/planner",{method:"POST",credential:"",body:{baseline:Number($("base-rate").value)/100,mde:Number($("mde").value)/100,alpha:Number($("plan-confidence").value),power:Number($("power").value),allocation:Number($("allocation").value)/100}});$("planner-result").innerHTML='<div class="planner-total"><span>Total participants required</span><strong>'+num(r.total)+'</strong></div>'+line("Control participants",num(r.control))+line("Treatment participants",num(r.treatment))+line("Target conversion rate",pct(r.target))+line("Statistical power",pct(r.power))+'<p class="fine">Approximate fixed-horizon estimate. Predefine your hypothesis, analysis horizon and stopping rule; do not repeatedly test and stop on significance.</p>';})});
-async function health(){try{const r=await api("/api/v2/health",{credential:""});$("health-dot").className="health-dot ok";$("health-title").textContent=r.storage==="postgresql"?"PostgreSQL online":r.storage==="sqlite"?"SQLite online":"Local demo online";$("health-detail").textContent=r.schema_ready?"Schema verified":"Storage ready";}catch(err){$("health-dot").className="health-dot bad";$("health-title").textContent="Storage unavailable";$("health-detail").textContent="Check deployment settings";}}
+function showStorageHealth(ok,title,detail){
+ const state="health-dot "+(ok?"ok":"bad");
+ $("health-dot").className=state;$("footer-health-dot").className=state;
+ $("health-title").textContent=title;$("footer-health-title").textContent=title;$("health-detail").textContent=detail;
+}
+async function health(){try{const r=await api("/api/v2/health",{credential:""});showStorageHealth(true,r.storage==="postgresql"?"PostgreSQL online":r.storage==="sqlite"?"SQLite online":"Local demo online",r.schema_ready?"Schema verified":"Storage ready");}catch(err){showStorageHealth(false,"Storage unavailable","Check deployment settings");}}
 
 function date(s){return s?new Date(s*1000).toLocaleString():"—"}
 async function copyText(value){try{await navigator.clipboard.writeText(value);notice("Copied to clipboard.")}catch{notice("Copy the displayed value manually.",true)}}

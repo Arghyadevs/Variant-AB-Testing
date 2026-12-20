@@ -54,3 +54,15 @@ class DashboardUITests(unittest.TestCase):
             self.assertIn('setAttribute("aria-busy","false")', js)
             self.assertIn('setAttribute("aria-expanded",String(open))', js)
             self.assertIn('ev.key==="Escape"', js)
+
+    def test_footer_links_and_shared_health_state(self):
+        with TestClient(app) as client:
+            html = client.get("/").text
+            js = client.get("/dashboard.js").text
+            self.assertIn('class="app-footer"', html)
+            self.assertIn('href="/variant-sdk.mjs" download', html)
+            self.assertIn("Arghyadip Pakhira", html)
+            self.assertIn("MIT License", html)
+            self.assertIn('id="footer-health-title"', html)
+            self.assertIn('$("footer-health-title").textContent=title', js)
+            self.assertIn('$("footer-health-dot").className=state', js)
