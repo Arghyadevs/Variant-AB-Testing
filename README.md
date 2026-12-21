@@ -650,6 +650,27 @@ suppresses winner recommendations until investigated. A pass does not prove
 randomization is valid. Sample size estimates are approximate, and do not
 account for clustering, attrition, sequential testing, or multiple comparisons.
 
+### Troubleshoot CSV imports
+
+If a spreadsheet export fails, check the header and the row named in the error:
+
+| Problem | How to fix it |
+| --- | --- |
+| Missing, unexpected, or duplicate column name | Use one header row with `user_id`, `event_id`, and `event_type` exactly once. The only optional column is `value`. Remove any other columns and export as comma-separated CSV. |
+| Only one event field is filled in | Fill in both `event_id` and `event_type` to record an event, or leave both empty to assign the user without recording an event. Keep the commas for empty fields. |
+| Invalid `value` | Use a finite, nonnegative number, such as `0` or `2.5`. Omit the `value` column or leave its cell blank to use the default of `1`. |
+
+This example assigns `demo-user-a` without an event and imports a conversion
+for `demo-user-b`:
+
+```csv
+user_id,event_id,event_type,value
+demo-user-a,,,
+demo-user-b,demo-event-1,conversion,2.5
+```
+
+For a downloadable starting point, see [quickstart.csv](docs/quickstart.csv).
+
 ### Tests
 
 GitHub Actions runs Python 3.10 and 3.12 tests, JavaScript SDK tests,
