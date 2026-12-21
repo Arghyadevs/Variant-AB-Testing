@@ -699,3 +699,23 @@ treatments. Free hosting and database tiers have usage limits. No production SLA
 [Live demo](https://variant-ab-testing.vercel.app/) · [Report an issue](https://github.com/Arghyadevs/Variant-AB-Testing/issues) · [Contribute](CONTRIBUTING.md) · [MIT License](LICENSE)
 
 </div>
+Troubleshooting CSV imports
+When importing CSV files using the Dashboard workflow, ensure your spreadsheet aligns with the expected schema.
+Required Fields & Optionality
+The import requires three specific headers: user_id, event_id, and event_type.
+The value column is optional. If it is omitted or left blank, the parser defaults it to 1.
+Common Error Cases
+1. Missing or Unsupported Headers
+• Error: Importing a CSV without the required headers will trigger a parsing failure.
+• Fix: Verify your file contains user_id, event_id, and event_type.
+2. Empty Event Fields
+• Error: Leaving event_id or event_type blank will result in a validation error.
+• Fix: Ensure every row has valid strings for both fields.
+3. Invalid Numeric Values
+• Error: Supplying non-numeric text in the value column will cause an import failure.
+• Fix: Ensure the value field uses valid, non-negative numeric values.
+Example Data
+Valid Import:
+user_123,login,click,1
+user_123,signup,conversion,5
+user_123,login,click
