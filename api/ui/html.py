@@ -24,6 +24,7 @@ HTML = r'''<!doctype html>
 <div class="navlabel second">RESOURCES</div>
 <a class="nav" href="/docs" target="_blank" rel="noopener"><span class="navicon" aria-hidden="true">↗</span>API documentation</a>
 <a class="nav" href="https://github.com/Arghyadevs/Variant-AB-Testing" target="_blank" rel="noopener"><span class="navicon" aria-hidden="true">⌘</span>Source repository</a>
+<a class="nav btn secondary" href="https://github.com/sponsors/Arghyadevs" target="_blank" rel="noopener noreferrer"><span class="navicon" aria-hidden="true">♡</span>Sponsor</a>
 </nav>
 <div class="sidebar-bottom"><div class="system"><span id="health-dot" class="health-dot"></span><div><strong id="health-title">Checking storage</strong><small id="health-detail">Connecting to API</small></div></div>
 <div class="profile"><span class="avatar" id="profile-avatar">V</span><div><strong id="profile-name">Guest explorer</strong><small id="mode-label">Demo workspace</small></div></div></div>
@@ -84,7 +85,7 @@ HTML = r'''<!doctype html>
 <div class="footer-main">
 <div class="footer-identity"><a href="/" class="footer-brand"><img src="/variant-logo.png" alt="" width="30" height="30"><span>variant<span class="branddot">.</span></span></a><p>Open-source A/B experimentation.</p></div>
 <div class="footer-links"><strong>Developers</strong><a href="/docs" target="_blank" rel="noopener">API documentation ↗</a><a href="/variant-sdk.mjs" download>Download SDK ↓</a></div>
-<div class="footer-links"><strong>Project</strong><a href="https://github.com/Arghyadevs/Variant-AB-Testing" target="_blank" rel="noopener">GitHub repository ↗</a><a href="https://github.com/Arghyadevs/Variant-AB-Testing/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy ↗</a></div>
+<div class="footer-links"><strong>Project</strong><a href="https://github.com/Arghyadevs/Variant-AB-Testing" target="_blank" rel="noopener">GitHub repository ↗</a><a href="https://github.com/Arghyadevs/Variant-AB-Testing/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy ↗</a><a class="btn secondary" href="https://github.com/sponsors/Arghyadevs" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">♡</span>Sponsor</a></div>
 <div class="footer-status"><strong>Storage status</strong><span class="footer-health"><span id="footer-health-dot" class="health-dot" aria-hidden="true"></span><span id="footer-health-title">Checking storage</span></span><small>Variant 2.1</small></div>
 </div>
 <div class="footer-bottom"><span>© 2026 <a href="https://github.com/Arghyadevs" target="_blank" rel="noopener">Arghyadip Pakhira</a></span><a href="https://github.com/Arghyadevs/Variant-AB-Testing/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a><span>Fixed-horizon analysis</span></div>
