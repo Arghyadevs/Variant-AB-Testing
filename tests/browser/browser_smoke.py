@@ -1,4 +1,5 @@
 """Desktop + actual mobile viewport smoke test; run with Playwright Chromium."""
+import csv
 import os
 from pathlib import Path
 import socket
@@ -59,6 +60,31 @@ def overview(page, url):
     expect(page.get_by_role("link", name="MIT License")).to_be_visible()
     assert page.get_by_role("button", name="Export CSV").is_enabled()
     check_layout(page)
+
+
+def check_demo_csv(page, url):
+    response = page.request.get(url + "/demo")
+    assert response.ok, response.status
+    metrics = response.json()["metrics"]
+
+    with page.expect_download() as pending:
+        page.get_by_role("button", name="Export CSV").click()
+    download = pending.value
+    assert download.suggested_filename == "variant-DEMO.csv"
+    with download.path().open(encoding="utf-8-sig", newline="") as report:
+        rows = list(csv.DictReader(report))
+
+    assert len(rows) == 2, rows
+    assert {row["role"]: row["variant"] for row in rows} == {
+        "control": "original",
+        "treatment": "new_cta",
+    }
+    for row in rows:
+        assert row["experiment_id"] == "DEMO"
+        assert row["source"] == "synthetic"
+        expected = metrics[row["variant"]]
+        for field in ("assigned_users", "conversions"):
+            assert int(row[field]) == expected[field], (field, row, expected)
 
 
 def expect_registry_count(page, total):
@@ -388,6 +414,7 @@ def main():
                 desktop = browser.new_page(viewport={"width":1440,"height":1000}, reduced_motion="reduce")
                 desktop.on("pageerror", lambda error: errors.append(str(error)))
                 overview(desktop, url)
+                check_demo_csv(desktop, url)
                 desktop.locator("#alpha").select_option(".01")
                 expect(desktop.get_by_text("Threshold α = 0.01", exact=True)).to_be_visible()
                 registry_keyboard(desktop)
