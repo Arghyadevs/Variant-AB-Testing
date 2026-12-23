@@ -14,6 +14,7 @@ class DashboardParser(HTMLParser):
         self.ids = []
         self.labels = []
         self.scripts = []
+        self.links = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -21,6 +22,8 @@ class DashboardParser(HTMLParser):
             self.ids.append(attrs["id"])
         if tag == "label" and "for" in attrs:
             self.labels.append(attrs["for"])
+        if tag == "a":
+            self.links.append(attrs)
         if tag == "script":
             self.scripts.append(attrs.get("src"))
 
@@ -66,3 +69,16 @@ class DashboardUITests(unittest.TestCase):
             self.assertIn('id="footer-health-title"', html)
             self.assertIn('$("footer-health-title").textContent=title', js)
             self.assertIn('$("footer-health-dot").className=state', js)
+
+    def test_sponsor_links(self):
+        with TestClient(app) as client:
+            parsed = DashboardParser()
+            parsed.feed(client.get("/").text)
+            sponsors = [link for link in parsed.links
+                        if link.get("href") == "https://github.com/sponsors/Arghyadevs"]
+            self.assertEqual(len(sponsors), 2)
+            for link in sponsors:
+                self.assertEqual(link.get("target"), "_blank")
+                self.assertIn("noopener", link.get("rel", "").split())
+                self.assertIn("noreferrer", link.get("rel", "").split())
+                self.assertIn("btn", link.get("class", "").split())
