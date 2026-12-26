@@ -15,6 +15,7 @@ let account=null,workspaces=[],role="",authMode="login",key="",experiments=[demo
 let accountEmailEnabled=false, reopenVerificationAfterLogin=false, googleEnabled=false;
 let registryMessage="";
 const dataForms=["assign-form","event-form","import-form"], pendingDataForms=new Set();
+let activeAnalysisPlan=null;
 const googleMessages={
  "linked":"Google account linked. You can now sign in with Google.",
  "signed-in":"Signed in with Google.",
@@ -101,7 +102,8 @@ function renderRegistry(){
  if(count.textContent!==summary)count.textContent=summary;
  $("experiment-table").innerHTML=rows.length?rows.map(x=>{
   const buttons=key&&role!=="viewer"?({draft:["running"],running:["paused","completed"],paused:["running","completed"],completed:[]}[x.status]??[]).map(s=>'<button class="btn secondary" data-transition="'+e(s)+'" data-id="'+e(x.experiment_id)+'">'+({running:x.status==="paused"?"Resume":"Launch",paused:"Pause",completed:"Complete"}[s])+'</button>').join(""):"";
-  return '<tr><td><strong>'+e(x.name)+'</strong><small>'+e(x.experiment_id)+'</small></td><td>'+e(x.primary_metric)+'</td><td>'+pct(x.treatment_allocation)+'</td><td><span class="state '+e(x.status)+'">'+e(nice(x.status))+'</span></td><td><div class="row-actions"><button class="btn secondary" data-report="'+e(x.experiment_id)+'">Report</button>'+buttons+'</div></td></tr>'
+  const planButton=key?'<button class="btn secondary" data-analysis-plan="'+e(x.experiment_id)+'">Analysis plan</button>':"";
+  return '<tr><td><strong>'+e(x.name)+'</strong><small>'+e(x.experiment_id)+'</small></td><td>'+e(x.primary_metric)+'</td><td>'+pct(x.treatment_allocation)+'</td><td><span class="state '+e(x.status)+'">'+e(nice(x.status))+'</span></td><td><div class="row-actions"><button class="btn secondary" data-report="'+e(x.experiment_id)+'">Report</button>'+planButton+buttons+'</div></td></tr>'
  }).join(""):'<tr><td colspan="5"><div class="empty">No matching experiments.</div></td></tr>';
 }
 async function reload(){
@@ -149,7 +151,7 @@ async function loadReport(){
  catch(err){if(token===version){$("overview-content").innerHTML='<div class="panel empty"><strong>Report unavailable</strong>'+e(err.message)+'</div>';notice(err.message,true)}}
  finally{if(token===version)$("overview-content").setAttribute("aria-busy","false")}
 }
-function clearPrivate(){clearSecrets();for(const id of ["key-table","member-table","audit-table","admin-counts","platform-summary"]){$(id).replaceChildren()}for(const id of ["current-password","new-password","google-link-password","admin-code","join-code"]){$(id).value=""}}
+function clearPrivate(){clearSecrets();activeAnalysisPlan=null;$("analysis-plan-dialog").close();for(const id of ["key-table","member-table","audit-table","admin-counts","platform-summary"]){$(id).replaceChildren()}for(const id of ["current-password","new-password","google-link-password","admin-code","join-code"]){$(id).value=""}}
 function clearSecrets(){$("invite-email").value="";for(const id of ["key-secret","invite-secret"]){$(id).classList.add("hidden")}for(const id of ["key-value","invite-value"]){$(id).textContent=""}}
 async function applyIdentity(wanted){
  const r=await api("/api/v2/me",{credential:""});account=r.user;workspaces=r.workspaces;accountEmailEnabled=r.account_email_enabled;
@@ -291,9 +293,69 @@ $("create-form").addEventListener("submit",ev=>{ev.preventDefault();const form=e
  $("create-error").textContent="";if(!key)throw Error("Connect first.");const credential=key;
  const row=await api("/experiments",{method:"POST",body:{experiment_id:$("exp-id").value.trim(),name:$("exp-name").value.trim(),description:$("exp-desc").value,control:$("exp-control").value.trim(),treatment:$("exp-treatment").value.trim(),primary_metric:$("exp-metric").value.trim(),treatment_allocation:Number($("exp-allocation").value)/100}});if(credential!==key)return;experiments.push(row);selected=row.experiment_id;form.reset();$("create-dialog").close();syncSelects();navigate("experiments");notice("Draft created. Launch it from the registry when ready.");
  },$("create-error"))});
+
+function renderAnalysisPlan(detail, saved=false){
+ const plan=detail.plan;
+ const editable=detail.status==="draft"&&role!=="viewer";
+ const form=$("analysis-plan-form");
+ form.classList.toggle("hidden",!editable);
+ $("analysis-plan-summary").innerHTML=line("Primary event",detail.primary_metric)+line("Treatment traffic",pct(detail.treatment_allocation));
+ $("analysis-plan-status").textContent=plan?.locked_at?"Plan locked at launch. Live reports are exploratory.":saved?"Analysis plan saved. It will lock at launch.":editable?"Save a plan before launching. Live reports are exploratory.":plan?"Saved draft plan.":"No analysis plan registered.";
+ if(plan&&editable){
+  $("analysis-alpha").value=plan.alpha;
+  $("analysis-target").value=plan.target_sample_size;
+  $("analysis-window").value=plan.observation_window_hours;
+  $("analysis-checkpoints").value=plan.checkpoints.join(", ");
+ }
+ if(plan&&!editable){
+  $("analysis-plan-summary").innerHTML+=line("Overall alpha",plan.alpha)+line("Target participants",num(plan.target_sample_size))
+   +line("Observation window",num(plan.observation_window_hours)+" hours")+line("Checkpoints",plan.checkpoints.map(n=>num(n)).join(" · "));
+ }
+}
+async function openAnalysisPlan(id){
+ const dialog=$("analysis-plan-dialog");
+ const request={path:"/experiments/"+enc(id)+"/analysis-plan",credential:key};
+ activeAnalysisPlan=request;
+ $("analysis-plan-experiment").textContent=experiments.find(x=>x.experiment_id===id)?.name??id;
+ $("analysis-plan-form").reset();
+ $("analysis-plan-form").classList.add("hidden");
+ $("analysis-plan-summary").replaceChildren();
+ $("analysis-plan-error").textContent="";
+ $("analysis-plan-status").textContent="Loading analysis plan…";
+ dialog.showModal();
+ try{
+  const detail=await api(request.path,{credential:request.credential});
+  if(dialog.open&&activeAnalysisPlan===request)renderAnalysisPlan(detail);
+ }catch(err){
+  if(!dialog.open||activeAnalysisPlan!==request)return;
+  $("analysis-plan-status").textContent="";
+  $("analysis-plan-error").textContent=err.message;
+ }
+}
+$("analysis-plan-form").addEventListener("submit",async ev=>{
+ ev.preventDefault();
+ const form=ev.currentTarget, request=activeAnalysisPlan;
+ const error=$("analysis-plan-error"), submit=form.querySelector('button');
+ if(!request||submit.disabled)return;
+ const target=Number($("analysis-target").value);
+ const raw=$("analysis-checkpoints").value.trim();
+ const checkpoints=raw?raw.split(",").map(part=>Number(part.trim())):[target];
+ error.textContent="";
+ submit.disabled=true;
+ try{
+  const detail=await api(request.path,{method:"PUT",credential:request.credential,body:{
+   alpha:Number($("analysis-alpha").value),target_sample_size:target,
+   observation_window_hours:Number($("analysis-window").value),checkpoints
+  }});
+  if($("analysis-plan-dialog").open&&activeAnalysisPlan===request)renderAnalysisPlan(detail,true);
+ }catch(err){
+  if($("analysis-plan-dialog").open&&activeAnalysisPlan===request)error.textContent=err.message;
+ }finally{submit.disabled=false}
+});
 $("experiment-table").addEventListener("click",async ev=>{
  const b=ev.target.closest("button");if(!b)return;
  if(b.dataset.report!==undefined){selected=b.dataset.report;$("experiment-select").value=selected;navigate("overview");return}
+ if(key&&b.dataset.analysisPlan!==undefined){await openAnalysisPlan(b.dataset.analysisPlan);return}
  if(!key||!b.dataset.transition)return;
  const status=b.dataset.transition, credential=key;if(status==="completed"&&!confirm("Complete this experiment? New data can no longer be recorded."))return;
  b.disabled=true;try{const row=await api("/experiments/"+enc(b.dataset.id)+"/status/"+enc(status),{method:"POST"});if(key!==credential)return;experiments=experiments.map(x=>x.experiment_id===row.experiment_id?row:x);syncSelects();notice("Experiment is now "+row.status+".")}catch(err){notice(err.message,true)}finally{b.disabled=false}

@@ -3,6 +3,7 @@
 import argparse
 import json
 from http.cookiejar import CookieJar
+from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 
@@ -33,6 +34,9 @@ def main():
     headers["X-Workspace-ID"] = request("/api/v2/me")["workspaces"][0]["id"]
     experiments = "/api/v2/experiments"
     experiment = experiments + "/compose-smoke"
+    analysis_plan = experiment + "/analysis-plan"
+    plan = {"alpha": 0.05, "target_sample_size": 1000, "observation_window_hours": 24,
+            "checkpoints": [500, 1000]}
 
     if args.phase == "seed":
         request(experiments, method="POST", payload={
@@ -41,10 +45,22 @@ def main():
             "control": "control",
             "treatment": "treatment",
         })
+        saved = request(analysis_plan, method="PUT", payload=plan)
+        assert saved["plan"] == {**plan, "locked_at": None}, saved
         request(experiment + "/status/running", method="POST")
         request(experiment + "/import", method="POST", payload={
             "csv": "user_id,event_id,event_type,value\nvisitor-1,event-1,conversion,1\nvisitor-2,,,\n",
         })
+
+    saved = request(analysis_plan)
+    locked_at = saved["plan"]["locked_at"]
+    assert locked_at and saved["plan"] == {**plan, "locked_at": locked_at}, saved
+    try:
+        request(analysis_plan, method="PUT", payload={**plan, "alpha": 0.1})
+    except HTTPError as error:
+        assert error.code == 400, error
+    else:
+        raise AssertionError("The running experiment accepted an analysis plan change")
 
     report = request(experiment + "/report")
     cohorts = report["metrics"].values()

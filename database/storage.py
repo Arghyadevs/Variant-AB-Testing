@@ -133,9 +133,14 @@ class SQLRepository:
     def transition(self, exp_id, status):
         self.initialize()
         with self._transaction(write=True) as conn:
-            exp = self._get(conn, exp_id, lock=True).transition(status)
-            self._execute(conn, "UPDATE ab_experiments SET status=? WHERE experiment_id=?", (exp.status.value, exp_id))
-            return asdict(exp)
+            exp = self._get(conn, exp_id, lock=True)
+            return asdict(self._transition(conn, exp, status))
+
+    def _transition(self, conn, exp, status):
+        exp.transition(status)
+        self._execute(conn, "UPDATE ab_experiments SET status=? WHERE experiment_id=?",
+                      (exp.status.value, exp.experiment_id))
+        return exp
 
     def assign(self, exp_id, user_id):
         if not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 200:
