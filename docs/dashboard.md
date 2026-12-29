@@ -20,6 +20,20 @@ suppresses winner recommendations until investigated. A pass does not prove
 randomization is valid. Sample size estimates are approximate, and do not
 account for clustering, attrition, sequential testing, or multiple comparisons.
 
+### Save and lock an analysis plan
+
+In a private workspace, open **Experiments** and select **Analysis plan** on a
+draft. The plan uses the draft's primary event and treatment allocation. Set
+overall alpha (0.001–0.2), a participant target, an observation window of
+1–8,760 hours, and up to four increasing checkpoint participant counts. The
+last checkpoint must equal the target. Leave the checkpoint field blank to
+register a single checkpoint at the target.
+
+Owners and editors can save or revise the plan while the experiment is a
+draft. Launching locks the plan and records its lock time. Workspace members
+can review it after launch. Live reports are exploratory; saved checkpoints
+are planning inputs for a future evaluation workflow.
+
 ### Troubleshoot CSV imports
 
 CSV uploads require the three header columns `user_id`, `event_id`, and

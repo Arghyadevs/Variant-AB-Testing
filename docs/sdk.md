@@ -81,6 +81,8 @@ Public SDK endpoints accept only ingestion credentials, not admin privileges.
 | POST | /api/v2/experiments/{id}/assign/{user_id} | Editor |
 | POST | /api/v2/events, /experiments/{id}/import | Editor |
 | GET | /api/v2/experiments/{id}/report | Member |
+| GET | /api/v2/experiments/{id}/analysis-plan | Member |
+| PUT | /api/v2/experiments/{id}/analysis-plan | Editor, while draft |
 | GET/POST/DELETE | /api/v2/keys (DELETE uses /keys/{id}) | Owner |
 | GET | /api/v2/members, /audit | Owner |
 | POST | /api/v2/invites | Owner; optional email delivery requires verified address |
@@ -96,6 +98,18 @@ SHA-256 with 600,000 iterations. Session, invitation and ingestion credentials
 are stored as hashes; keys are shown only once. A fixed-window database-backed
 rate limit protects sign-up, login, sensitive actions and ingestion. Limits are
 beta safeguards, not a replacement for infrastructure-level abuse protection.
+
+To save a draft's analysis plan, send `PUT /api/v2/experiments/{id}/analysis-plan`
+with a body such as:
+
+```json
+{"alpha": 0.05, "target_sample_size": 1000, "observation_window_hours": 24, "checkpoints": [500, 1000]}
+```
+
+Both plan endpoints return the experiment status, primary metric, treatment
+allocation, and a `plan` object. An experiment without a plan returns
+`"plan": null`. A saved plan includes UTC `locked_at` once the experiment
+launches. After launch, PUT returns HTTP 400.
 
 **Platform operator setup:** Workspace owners automatically have the workspace
 admin area. For global platform totals, configure a randomly generated

@@ -203,6 +203,39 @@ def registry_workspace_updates(page, url):
     expect(page.locator("#experiment-table").get_by_text("Checkout in second workspace", exact=True)).to_be_visible()
 
 
+def analysis_plan_lock(page, url):
+    workspace = page.get_by_role("combobox", name="Switch workspace").input_value()
+    response = page.request.post(url + "/api/v2/experiments", headers={
+        "X-Variant-Request": "1", "X-Workspace-ID": workspace,
+    }, data={"experiment_id": "analysis-plan-smoke", "name": "Planned checkout",
+             "control": "A", "treatment": "B"})
+    expect(response).to_be_ok()
+    page.get_by_role("searchbox", name="Search experiments").fill("")
+    page.get_by_role("combobox", name="Filter experiments by status").select_option("")
+    page.get_by_role("button", name="Refresh").click()
+    row = page.get_by_role("row").filter(has_text="Planned checkout")
+    plan_button = row.get_by_role("button", name="Analysis plan")
+    plan_button.press("Enter")
+    dialog = page.get_by_role("dialog", name="Analysis plan")
+    dialog.get_by_label("Target participants").fill("1000")
+    dialog.get_by_label("Observation window (hours)").fill("24")
+    dialog.get_by_label("Checkpoint participant counts").fill("500, 1000")
+    dialog.get_by_role("button", name="Save analysis plan").press("Enter")
+    expect(dialog.get_by_role("status")).to_contain_text("Analysis plan saved.")
+    dialog.get_by_role("button", name="Close", exact=True).click()
+    plan_button.click()
+    expect(dialog.get_by_label("Target participants")).to_have_value("1000")
+    expect(dialog.get_by_label("Checkpoint participant counts")).to_have_value("500, 1000")
+    dialog.get_by_role("button", name="Close", exact=True).click()
+    row.get_by_role("button", name="Launch").click()
+    expect(row.get_by_text("Running", exact=True)).to_be_visible()
+    plan_button.click()
+    expect(dialog.get_by_role("status")).to_contain_text("Plan locked at launch.")
+    expect(dialog.get_by_text("1,000", exact=True)).to_be_visible()
+    expect(dialog.get_by_role("button", name="Save analysis plan")).not_to_be_visible()
+    dialog.get_by_role("button", name="Close", exact=True).click()
+
+
 def account_recovery(page, url):
     page.locator("#connect").click()
     page.get_by_role("button", name="Forgot password?").click()
@@ -455,6 +488,7 @@ def main():
                 invitation_controls(desktop, url)
                 print("Workspace invitations: verified-owner email or manual invitation PASS")
                 registry_workspace_updates(desktop, url)
+                analysis_plan_lock(desktop, url)
                 for width in (390, 320):
                     mobile = browser.new_page(viewport={"width":width,"height":844}, is_mobile=True, has_touch=True, reduced_motion="reduce")
                     mobile.on("pageerror", lambda error: errors.append(str(error)))

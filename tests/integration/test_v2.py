@@ -1,11 +1,15 @@
 """End-to-end tests with isolated on-disk SQLite; production uses PostgreSQL."""
+from concurrent.futures import ThreadPoolExecutor
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from api.main import app
+from api.schemas.experiments import AnalysisPlanView
+from database.workspaces import WorkspaceStore
 
 class VariantTwoTests(unittest.TestCase):
     def setUp(self):
@@ -33,6 +37,111 @@ class VariantTwoTests(unittest.TestCase):
         r=self.request(client,"POST","/experiments",headers,json={"experiment_id":slug,"name":"Checkout","control":"A","treatment":"B"})
         self.assertEqual(r.status_code,201,r.text)
         self.assertEqual(self.request(client,"POST","/experiments/"+slug+"/status/running",headers).status_code,200)
+
+    def test_analysis_plan_is_editable_before_launch_and_locked_after_launch(self):
+        slug = "planned"
+        experiment = "/experiments/" + slug
+        path = experiment + "/analysis-plan"
+        draft = {"experiment_id": slug, "name": "Planned", "control": "A", "treatment": "B",
+                 "primary_metric": "order", "treatment_allocation": 0.35}
+        self.assertEqual(self.request(self.a, "POST", "/experiments", json=draft).status_code, 201)
+        self.assertIsNone(self.request(self.a, "GET", path).json()["plan"])
+        plan = {"alpha": 0.05, "target_sample_size": 1000, "observation_window_hours": 24,
+                "checkpoints": [500, 1000]}
+        saved = self.request(self.a, "PUT", path, json=plan)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(saved.json(), {
+            "status": "draft", "primary_metric": "order", "treatment_allocation": 0.35,
+            "plan": {**plan, "locked_at": None},
+        })
+        for invalid in (
+            {"alpha": 0}, {"alpha": 0.3}, {"target_sample_size": 1},
+            {"observation_window_hours": 0}, {"observation_window_hours": 8761},
+            {"checkpoints": [500, 500, 1000]}, {"checkpoints": [750, 500, 1000]},
+            {"checkpoints": [500, 999]}, {"checkpoints": [200, 400, 600, 800, 1000]},
+            {"checkpoints": [500.5, 1000]}, {"locked_at": None},
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(self.request(self.a, "PUT", path, json={**plan, **invalid}).status_code, 422)
+        self.assertEqual(self.request(self.a, "GET", path).json(), saved.json())
+        updated = {**plan, "checkpoints": [1000]}
+        self.assertEqual(self.request(self.a, "PUT", path, json=updated).status_code, 200)
+
+        locked_plan = None
+        for status in ("running", "paused", "running", "completed"):
+            with self.subTest(status=status):
+                transition = self.request(self.a, "POST", experiment + "/status/" + status)
+                self.assertEqual(transition.status_code, 200, transition.text)
+                blocked = self.request(self.a, "PUT", path, json=plan)
+                self.assertEqual(blocked.status_code, 400, blocked.text)
+                self.assertIn("while the experiment is a draft", blocked.json()["detail"])
+                persisted = self.request(self.a, "GET", path).json()
+                self.assertEqual(persisted["status"], status)
+                if locked_plan is None:
+                    locked_plan = persisted["plan"]
+                    self.assertTrue(locked_plan["locked_at"])
+                self.assertEqual(persisted["plan"], {**updated, "locked_at": locked_plan["locked_at"]})
+        reopened = WorkspaceStore(sqlite_path=str(Path(self.tmp.name) / "variant.db"))
+        reopened.initialize()
+        restored = AnalysisPlanView.model_validate(reopened.experiment_analysis_plan(self.aw, slug))
+        self.assertEqual(restored.model_dump(mode="json")["plan"], locked_plan)
+
+    def test_analysis_plan_access_is_workspace_scoped(self):
+        draft = {"experiment_id": "shared-slug", "name": "Draft", "control": "A", "treatment": "B"}
+        path = "/experiments/shared-slug/analysis-plan"
+        plan = {"alpha": 0.05, "target_sample_size": 1000, "observation_window_hours": 24,
+                "checkpoints": [1000]}
+        self.assertEqual(self.request(self.a, "POST", "/experiments", json=draft).status_code, 201)
+        self.assertEqual(self.request(self.b, "POST", "/experiments", self.bh, json=draft).status_code, 201)
+        invite = self.request(self.a, "POST", "/invites", json={"role": "editor"}).json()["code"]
+        with TestClient(app) as editor:
+            editor_workspace = self.register(editor, "editor")
+            joined = self.request(editor, "POST", "/workspaces/join",
+                                  {**self.headers, "X-Workspace-ID": editor_workspace}, json={"code": invite})
+            self.assertEqual(joined.status_code, 200, joined.text)
+            self.assertEqual(self.request(editor, "PUT", path, json=plan).status_code, 200)
+        self.assertIsNone(self.request(self.b, "GET", path, self.bh).json()["plan"])
+        self.assertEqual(self.request(self.b, "GET", path, self.ah).status_code, 404)
+        self.assertEqual(self.request(self.b, "PUT", path, self.ah, json=plan).status_code, 404)
+        invite = self.request(self.a, "POST", "/invites", json={"role": "viewer"}).json()["code"]
+        self.assertEqual(self.request(self.b, "POST", "/workspaces/join", self.bh, json={"code": invite}).status_code, 200)
+        self.assertEqual(self.request(self.b, "GET", path, self.ah).json()["plan"], {**plan, "locked_at": None})
+        self.assertEqual(self.request(self.b, "PUT", path, self.ah, json=plan).status_code, 403)
+        self.experiment(self.a, self.ah, "unplanned")
+        unplanned = "/experiments/unplanned/analysis-plan"
+        self.assertIsNone(self.request(self.a, "GET", unplanned).json()["plan"])
+        self.assertEqual(self.request(self.a, "PUT", unplanned, json=plan).status_code, 400)
+
+    def test_analysis_plan_write_and_launch_serialize(self):
+        slug = "plan-race"
+        draft = {"experiment_id": slug, "name": "Draft", "control": "A", "treatment": "B"}
+        self.assertEqual(self.request(self.a, "POST", "/experiments", json=draft).status_code, 201)
+        store = WorkspaceStore(sqlite_path=str(Path(self.tmp.name) / "variant.db"))
+        store.initialize()
+        actor = self.a.get(self.api + "/me").json()["user"]["id"]
+        original = {"alpha": .05, "target_sample_size": 1000, "observation_window_hours": 24,
+                    "checkpoints": [1000]}
+        updated = {**original, "checkpoints": [500, 1000]}
+        store.save_experiment_analysis_plan(self.aw, actor, slug, original)
+        gate = Barrier(2, timeout=5)
+
+        def save():
+            gate.wait()
+            try:
+                return store.save_experiment_analysis_plan(self.aw, actor, slug, updated)
+            except ValueError as exc:
+                self.assertIn("while the experiment is a draft", str(exc))
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            pending_save = pool.submit(save)
+            gate.wait()
+            store.experiment_transition(self.aw, actor, slug, "running")
+            saved = pending_save.result()
+        locked = store.experiment_analysis_plan(self.aw, slug)["plan"]
+        self.assertTrue(locked["locked_at"])
+        self.assertEqual(locked, {**(updated if saved else original), "locked_at": locked["locked_at"]})
+
     def test_same_slug_different_workspace_and_legacy_isolation(self):
         self.experiment(self.a,self.ah)
         self.assertEqual(self.request(self.b,"GET","/experiments",self.bh).json(),[])

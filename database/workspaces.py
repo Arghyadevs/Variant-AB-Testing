@@ -2,13 +2,14 @@
 from dataclasses import asdict
 from datetime import datetime, timezone
 from hashlib import sha256, pbkdf2_hmac
+import json
 from secrets import token_urlsafe, token_bytes, compare_digest
 from uuid import uuid4
 from time import time
 import re
 
 from database.storage import SQLRepository, SCHEMA, EXP_COLUMNS
-from engine.experiment import Experiment
+from engine.experiment import Experiment, ExperimentStatus
 
 SESSION_TTL = 7 * 86400
 PASSWORD_ROUNDS = 600_000
@@ -57,6 +58,9 @@ ACCOUNT_SCHEMA = (
         id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES variant_workspaces(id),
         actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, created_at BIGINT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS variant_audit_workspace ON variant_audit(workspace_id,created_at)",
+    """CREATE TABLE IF NOT EXISTS variant_analysis_plans (
+        experiment_id TEXT PRIMARY KEY REFERENCES ab_experiments(experiment_id),
+        config TEXT NOT NULL, locked_at TEXT)""",
     """CREATE TABLE IF NOT EXISTS variant_limits (
         bucket TEXT PRIMARY KEY, window_end BIGINT NOT NULL, hits INTEGER NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS variant_admin_claim (
@@ -455,9 +459,47 @@ class WorkspaceStore(SQLRepository):
             return [self.public(asdict(self._experiment(r)),r["experiment_id"].split(":",1)[1]) for r in rows]
 
     def experiment_transition(self,wid,actor,slug,status):
-        result=self.transition(self.physical(wid,slug),status)
-        self.audit(wid,actor,"experiment."+status,slug)
-        return self.public(result,slug)
+        physical = self.physical(wid, slug)
+        self.initialize()
+        with self._transaction(write=True) as c:
+            exp = self._get(c, physical, lock=True)
+            first_launch = exp.status == ExperimentStatus.DRAFT and status == ExperimentStatus.RUNNING
+            self._transition(c, exp, status)
+            if first_launch:
+                self._execute(c, "UPDATE variant_analysis_plans SET locked_at=? WHERE experiment_id=?",
+                              (datetime.now(timezone.utc).isoformat(), physical))
+            self._audit(c, wid, actor, "experiment." + status, slug)
+        return self.public(asdict(exp), slug)
+
+    def _analysis_plan_view(self, conn, physical):
+        row = self._execute(conn, """SELECT e.status,e.primary_metric,e.treatment_allocation,p.config,p.locked_at
+            FROM ab_experiments e LEFT JOIN variant_analysis_plans p ON p.experiment_id=e.experiment_id
+            WHERE e.experiment_id=?""", (physical,)).fetchone()
+        if row is None:
+            raise KeyError("Experiment not found")
+        plan = None if row["config"] is None else {**json.loads(row["config"]), "locked_at": row["locked_at"]}
+        return {
+            "status": row["status"],
+            "primary_metric": row["primary_metric"],
+            "treatment_allocation": row["treatment_allocation"],
+            "plan": plan,
+        }
+
+    def experiment_analysis_plan(self, wid, slug):
+        with self._transaction() as c:
+            return self._analysis_plan_view(c, self.physical(wid, slug))
+
+    def save_experiment_analysis_plan(self, wid, actor, slug, config):
+        physical = self.physical(wid, slug)
+        with self._transaction(write=True) as c:
+            exp = self._get(c, physical, lock=True)
+            if exp.status != ExperimentStatus.DRAFT:
+                raise ValueError("Analysis plans can only be changed while the experiment is a draft")
+            self._execute(c, """INSERT INTO variant_analysis_plans (experiment_id,config) VALUES (?,?)
+                ON CONFLICT(experiment_id) DO UPDATE SET config=excluded.config""",
+                (physical, json.dumps(config)))
+            self._audit(c, wid, actor, "experiment.analysis_plan_saved", slug)
+            return self._analysis_plan_view(c, physical)
 
     def experiment_assign(self,wid,slug,participant):
         return self.public(self.assign(self.physical(wid,slug),participant),slug)

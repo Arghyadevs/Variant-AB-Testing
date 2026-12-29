@@ -110,4 +110,18 @@ HTML = r'''<!doctype html>
 <div id="account-link-error" class="error" role="alert"></div>
 </form></dialog>
 <dialog id="create-dialog"><form id="create-form"><div class="dialog-head"><div><h2>New experiment</h2><p>Start with a draft. Launch when your setup is ready.</p></div><button type="button" class="close" data-close="create-dialog" aria-label="Close">×</button></div><label for="exp-name">Experiment name</label><input id="exp-name" maxlength="250" required placeholder="Checkout button redesign"><label for="exp-id">Experiment ID</label><input id="exp-id" maxlength="96" pattern="[A-Za-z0-9_\-]+" required placeholder="checkout-v2"><label for="exp-desc">Hypothesis / description</label><textarea id="exp-desc" maxlength="2000" placeholder="What do you expect to improve?"></textarea><div class="form-row"><div><label for="exp-control">Control (A)</label><input id="exp-control" maxlength="200" required value="control"></div><div><label for="exp-treatment">Treatment (B)</label><input id="exp-treatment" maxlength="200" required value="treatment"></div></div><div class="form-row"><div><label for="exp-metric">Primary event</label><input id="exp-metric" required maxlength="200" value="conversion"></div><div><label for="exp-allocation">Treatment traffic (%)</label><input id="exp-allocation" type="number" min="1" max="99" required value="50"></div></div><div class="dialog-actions"><button type="button" class="btn secondary" data-close="create-dialog">Cancel</button><button class="btn primary">Create draft</button></div><div id="create-error" role="alert" class="error"></div></form></dialog>
+<dialog id="analysis-plan-dialog" aria-labelledby="analysis-plan-title">
+<div class="dialog-head"><div><h2 id="analysis-plan-title">Analysis plan</h2><p id="analysis-plan-experiment"></p></div><button type="button" class="close" data-close="analysis-plan-dialog" aria-label="Close">×</button></div>
+<p id="analysis-plan-status" role="status"></p>
+<div id="analysis-plan-summary"></div>
+<form id="analysis-plan-form" class="hidden">
+<div class="form-row"><div><label for="analysis-alpha">Overall alpha</label><input id="analysis-alpha" type="number" value="0.05" min="0.001" max="0.2" step="any" required></div>
+<div><label for="analysis-target">Target participants</label><input id="analysis-target" type="number" min="2" max="2147483647" step="1" required></div></div>
+<label for="analysis-window">Observation window (hours)</label><input id="analysis-window" type="number" min="1" max="8760" step="1" required>
+<label for="analysis-checkpoints">Checkpoint participant counts</label><input id="analysis-checkpoints" maxlength="60" placeholder="500, 1000" aria-describedby="analysis-checkpoints-help">
+<p class="fine" id="analysis-checkpoints-help">Enter up to four increasing counts separated by commas. The final count must equal the target. Leave blank for one checkpoint at the target.</p>
+<button class="btn primary">Save analysis plan</button>
+</form>
+<div id="analysis-plan-error" class="error" role="alert"></div>
+</dialog>
 </body></html>'''
