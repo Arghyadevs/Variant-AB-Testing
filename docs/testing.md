@@ -35,3 +35,22 @@ The normal-approximation statistical test assumes independent users and a fixed
 analysis horizon. It is not a sequential test, does not correct for multiple
 comparisons, and should not automatically roll out
 treatments. Free hosting and database tiers have usage limits. No production SLA or dedicated monitoring is provided. V2 uses application-enforced workspace isolation and rate limits; independent penetration testing and load testing remain future work. Tests use isolated SQLite unless a separate PostgreSQL integration test database is configured.
+
+Fixed-horizon calibration
+-------------------------
+
+Run `python -m engine.calibration --seed 42 --trials 100` for a JSON summary.
+For a larger opt-in run, use `--trials 5000`. The limit is 10,000 trials per
+scenario. Runtime grows with trials times users; counts are accumulated in
+memory without saving user records. The harness uses no live traffic or services.
+
+Each scenario conditions on preassigned arm sizes, models independent binary
+conversions, and calls the engine once at the final sample size. Equal rates
+measure false positives; a higher treatment rate measures power. Compare the
+balanced null's rejection rate to the nominal 0.05 and the lift scenario to the
+null, rather than using a fixed seed's result as a statistical CI gate.
+The denominator includes trials where the engine declined a decision; these are
+also reported as `no_decision`, especially relevant for low rates and small arms.
+The 95% Wilson interval measures Monte Carlo uncertainty in the rejection rate,
+not uncertainty in the experiment's lift. A finite run does not prove calibration.
+This baseline does not make repeated or adaptive decisions.
